@@ -15,10 +15,11 @@ import com.rj.esqueleto.admin.crud.domain.model.Crud_Entity;
 import com.rj.esqueleto.admin.crud.domain.readmodel.Crud_multiReadModel;
 import jakarta.transaction.Transactional;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.CallableStatementCallback;
@@ -28,46 +29,41 @@ import org.springframework.stereotype.Component;
 
 @Component("inMysqlAdapter_JDBC")
 public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
+
+    /* //Here default JdbcTemplate non dynamic setting
+        private final JdbcTemplate jdbcTemplate;
+        public inMysqlAdapter_JDBC(JdbcTemplate jdbcTemplate) {
+            this.jdbcTemplate = jdbcTemplate;
+        } 
+    */
+    
     //region dynamic JdbcTemplate configuration
-    @Value("${spring.datasource.url}")
-    private String datasourceUrl;
-    @Value("${spring.datasource.username}")
-    private String datasourceUsername;
-    @Value("${spring.datasource.password}")
-    private String datasourcePassword;
-    @Value("${spring.datasource.driver-class-name}")
-    private String datasourceDriverClassName;
+    
     private final JDBCConfig DBConfig;
-    private volatile JdbcTemplate jdbcTemplate;
+    private final Map<String, JdbcTemplate> templateCache = new ConcurrentHashMap<>();
+    
 
     public inMysqlAdapter_JDBC(JDBCConfig DBConfig) {
         this.DBConfig = DBConfig;
     }
-    private JdbcTemplate getDynamicJdbcTemplate(){
-        if(this.jdbcTemplate == null) {
-            synchronized(this){
-                if(this.jdbcTemplate == null) {
-                    DataSource ds = DBConfig.createDataSource(datasourceUrl, datasourceUsername, datasourcePassword, datasourceDriverClassName);
-                    this.jdbcTemplate = new JdbcTemplate(ds);
-                }
-            }
-        }
-        return this.jdbcTemplate;
+
+    private JdbcTemplate getDynamicJdbcTemplate(String target) {
+        return templateCache.computeIfAbsent(target, key -> {
+            DataSource ds = switch (key) {
+                case "default" -> DBConfig.getDefaultDataSource();
+                case "audit" -> DBConfig.AuditdataSource();
+                case "reporting" -> DBConfig.ReportingdataSource();
+                default -> throw new IllegalArgumentException("Destino de BD no soportado: " + key);
+            };
+            return new JdbcTemplate(ds);
+        });
     }
     //endregion
-
-    /* ->  this method is used to get a default JdbcTemplate connection */
-    /*
-    private final JdbcTemplate jdbcTemplate;
-    public inMysqlAdapter_JDBC(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
-     */
     
     //region save simple, multi and import methods
     @Override
     public Crud_Entity save_Crud_Entity_JDBC_SP (InsertUpdate_Crud_Model entity) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         String sql = "{ call jbAPI_crud_insert(?,?,?,?) }";        
         Optional<Crud_Entity> existingEntityOpt = find_Crud_Entity_JDBC_SP_ByName(entity.name());
         Crud_Entity newEntity = new Crud_Entity();
@@ -96,7 +92,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
 
     @Override
     public List<Crud_multiReadModel> save_multi_Crud_Entity_JDBC_SP(List<InsertMulti_Crud_Model> entityList) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         String sql = "{ call jbAPI_crud_insert_multi(?) }";
         ObjectMapper objectMapper = new ObjectMapper();
         List<SearchRequest> SearchList = entityList.stream()
@@ -168,7 +164,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
     //region find methods
     @Override
     public List<Crud_Entity> findAll_Crud_entity_JDBC_SP() {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         try{
             String sql = "{call jbAPI_crud_list()}";
             RowMapper<Crud_Entity> rowMapper = (rs, rowNum) -> {
@@ -189,7 +185,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
 
     @Override
     public Optional<Crud_Entity> find_Crud_Entity_JDBC_SP_ById(Long id) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         try{
             String sql = "{call jbAPI_crud_listId(?)}";
             RowMapper<Crud_Entity> rowMapper = (rs, rowNum) -> {
@@ -212,7 +208,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
 
     @Override
     public Optional<Crud_Entity> find_Crud_Entity_JDBC_SP_ByName(String name) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         try{
             String sql = "{call jbAPI_crud_list_byName(?)}";
             RowMapper<Crud_Entity> rowMapper = (rs, rowNum) -> {
@@ -234,7 +230,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
 
     @Override
     public Optional<List<Crud_Entity>> find_Crud_Entity_JDBC_SP_ByNames(List<SearchRequest> entityList) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         try{
             String sql = "{ call jbAPI_crud_list_byNames(?) }";
             ObjectMapper objectMapper = new ObjectMapper();
@@ -262,7 +258,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
     //region update and delete methods
     @Override
     public Crud_Entity update_Crud_Entity_JDBC_SP(InsertUpdate_Crud_Model Entity) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         String sql = "{call jbAPI_crud_update(?,?,?)}";
         try{
             Optional<Crud_Entity> existingEntityOpt = find_Crud_Entity_JDBC_SP_ById(Entity.id()).filter(a -> Boolean.TRUE.equals(a.getState()));
@@ -279,7 +275,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
 
     @Override
     public void delete_Crud_Entity_phisical_JDBC_SP_ById(Long id) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         String sql = "{call jbAPI_crud_delete_phisical(?)}";
         try{
             Optional<Crud_Entity> existingEntityOpt = find_Crud_Entity_JDBC_SP_ById(id);
@@ -294,7 +290,7 @@ public class inMysqlAdapter_JDBC implements Crud_RepositoryPort {
 
     @Override
     public Crud_Entity delete_Crud_Entity_logical_JDBC_SP_ById(Long id) {
-        JdbcTemplate currentTemplate = getDynamicJdbcTemplate();
+        JdbcTemplate currentTemplate = getDynamicJdbcTemplate("default");
         String sql = "{call jbAPI_crud_delete_logical(?)}";
         try{
             Optional<Crud_Entity> existingEntityOpt = find_Crud_Entity_JDBC_SP_ById(id).filter(a -> Boolean.TRUE.equals(a.getState()));
