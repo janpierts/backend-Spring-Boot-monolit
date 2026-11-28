@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,32 +26,7 @@ import java.sql.Timestamp;
 
 @Component("inMysqlAdapter_JPA")
 public class inMysqlAdapter_JPA implements Crud_RepositoryPort {
-    @Value("${spring.datasource.url}")
-    private String datasourceUrl;
-    @Value("${spring.datasource.username}")
-    private String datasourceUsername;
-    @Value("${spring.datasource.password}")
-    private String datasourcePassword;
-    @Value("${spring.datasource.driver-class-name}")
-    private String datasourceDriverClassName;
-
-    //#region Dynamic DataSource properties --non real / non mandatory
-    @Value("${spring.datasource1.url:#{null}}")
-    private String ds1Url;
-    @Value("${spring.datasource1.username:#{null}}")
-    private String ds1User;
-    @Value("${spring.datasource1.password:#{null}}")
-    private String ds1Pass;
-
-    @Value("${spring.datasource2.url:#{null}}")
-    private String ds2Url;
-    @Value("${spring.datasource2.username:#{null}}")
-    private String ds2User;
-    @Value("${spring.datasource2.password:#{null}}")
-    private String ds2Pass;
-
-    //#endregion
-
+    private static final List<String> packagesToScan = List.of("com.rj.esqueleto.admin.crud.infrastructure.persistence.entity");
     private final crudSpringDataRepository jpaRepository;
     private final JPAConfig jpaConfig;
     private final EntityManager entityManager; 
@@ -64,11 +38,11 @@ public class inMysqlAdapter_JPA implements Crud_RepositoryPort {
     }
 
     private EntityManager getDynamicEntityManager(String DBTarget) {
-        if(DBTarget == null || DBTarget.equalsIgnoreCase("default")){
+        if(DBTarget == null || DBTarget.isBlank() || DBTarget.equalsIgnoreCase("default")){
             return this.entityManager;
         }
         
-        List<String> packagesToScan = List.of("com.rj.esqueleto.admin.crud.infrastructure.persistence.entity");
+        
         switch (DBTarget.toLowerCase()) {
             case "audit":
                 return jpaConfig.getEntityManagerForAudit(packagesToScan);
