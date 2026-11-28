@@ -29,6 +29,8 @@ public class JDBCConfig {
     private String ds1User;
     @Value("${spring.datasource1.password:#{null}}")
     private String ds1Pass;
+    @Value("${spring.datasource1.driver-class-name:#{null}}")
+    private String ds1Driver;
 
     @Value("${spring.datasource2.url:#{null}}")
     private String ds2Url;
@@ -36,6 +38,8 @@ public class JDBCConfig {
     private String ds2User;
     @Value("${spring.datasource2.password:#{null}}")
     private String ds2Pass;
+    @Value("${spring.datasource2.driver-class-name:#{null}}")
+    private String ds2Driver;
     //#endregion
 
     private final Map<String, HikariDataSource> dataSourceCache = new ConcurrentHashMap<>();
@@ -77,14 +81,16 @@ public class JDBCConfig {
         if (ds1Url == null || ds1User == null || ds1Pass == null) {
             throw new IllegalArgumentException("Base de datos de auditoría no está configurada.");
         }
-        return getOrCreatePool("audit", ds1Url, ds1User, ds1Pass, null);
+        String driveToUse = (ds1Driver != null && !ds1Driver.isBlank()) ? ds1Driver : defaultDriver;
+        return getOrCreatePool("audit", ds1Url, ds1User, ds1Pass,driveToUse);
     }
 
     public DataSource ReportingdataSource() {
         if (ds2Url == null || ds2User == null || ds2Pass == null) {
             throw new IllegalArgumentException("Base de datos de reportes no está configurada.");
         }
-        return getOrCreatePool("reporting", ds2Url, ds2User, ds2Pass, null);
+        String driveToUse = (ds2Driver != null && !ds2Driver.isBlank()) ? ds2Driver : defaultDriver;
+        return getOrCreatePool("reporting", ds2Url, ds2User, ds2Pass, driveToUse);
     }
 
     public DataSource getDefaultDataSource() {
